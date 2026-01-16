@@ -1,0 +1,135 @@
+-- JR Lock - Da Hood aimlock + silent aim + extras (smooth cam, splash, JR branding)
+-- Last updated Jan 2026
+
+local plr = game.Players.LocalPlayer
+local pg = plr:WaitForChild("PlayerGui")
+
+-- Splash
+local splash = Instance.new("ScreenGui", pg)
+splash.ResetOnSpawn = false
+splash.IgnoreGuiInset = true
+
+local fr = Instance.new("Frame", splash)
+fr.Size = UDim2.new(1,0,1,0)
+fr.BackgroundColor3 = Color3.new(0,0,0)
+
+local txt = Instance.new("TextLabel", fr)
+txt.Size = UDim2.new(1,0,1,0)
+txt.BackgroundTransparency = 1
+txt.Text = "JR made this, Enjoy!"
+txt.TextColor3 = Color3.new(1,1,1)
+txt.Font = Enum.Font.SourceSansBold
+txt.TextSize = 60
+txt.TextWrapped = true
+txt.TextStrokeTransparency = 0.7
+txt.TextStrokeColor3 = Color3.new(0,0,0)
+
+task.wait(5)
+splash:Destroy()
+
+-- UI Lib
+local Lib = loadstring(game:HttpGet("https://raw.githubusercontent.com/Mapple7777/UI-Librarys/main/UI-1/UI.lua"))()
+local Win = Lib:Create("JR Lock", "JR")
+
+getgenv().JR = {
+    AimPart = "HumanoidRootPart",
+    AimKey = "q",
+    AimRadius = 30,
+    Prediction = 0.165,
+    TeamCheck = false,
+    VisibleCheck = true,
+    Smoothness = 0.25,
+}
+
+-- Camlock with smooth lerp
+local aimConn, aimEnabled, aimTarg, lastCFrame = nil, false, nil, nil
+
+local function setupCamLock()
+    local Players = game.Players
+    local UIS = game:GetService("UserInputService")
+    local RS = game:GetService("RunService")
+    local Cam = workspace.CurrentCamera
+    local LP = Players.LocalPlayer
+    local Mouse = LP:GetMouse()
+
+    local function getClosest()
+        local closest, dist = nil, JR.AimRadius
+        for _, p in Players:GetPlayers() do
+            if p == LP or not p.Character or not p.Character:FindFirstChild("Humanoid") or p.Character.Humanoid.Health <= 0 then continue end
+            if JR.TeamCheck and p.Team == LP.Team then continue end
+            local part = p.Character:FindFirstChild(JR.AimPart) if not part then continue end
+            local screen, onScr = Cam:WorldToViewportPoint(part.Position)
+            if not onScr then continue end
+            local mag = (Vector2.new(screen.X, screen.Y) - Vector2.new(Mouse.X, Mouse.Y + 36)).Magnitude
+            if mag >= dist then continue end
+
+            if JR.VisibleCheck then
+                local rayParams = RaycastParams.new()
+                rayParams.FilterDescendantsInstances = {LP.Character}
+                rayParams.FilterType = Enum.RaycastFilterType.Blacklist
+                local result = workspace:Raycast(Cam.CFrame.Position, (part.Position - Cam.CFrame.Position).Unit * 999, rayParams)
+                if result and result.Instance:IsDescendantOf(p.Character) then
+                    closest, dist = p, mag
+                end
+            else
+                closest, dist = p, mag
+            end
+        end
+        return closest
+    end
+
+    UIS.InputBegan:Connect(function(input, gpe)
+        if gpe then return end
+        if input.KeyCode == Enum.KeyCode[JR.AimKey:upper()] then
+            aimEnabled = not aimEnabled
+            aimTarg = aimEnabled and getClosest() or nil
+            lastCFrame = nil
+            game:GetService("StarterGui"):SetCore("SendNotification", {
+                Title = "JR CamLock",
+                Text = aimTarg and ("Locked: " .. aimTarg.Name) or "Unlocked",
+                Duration = 2
+            })
+        end
+    end)
+
+    if aimConn then aimConn:Disconnect() end
+    aimConn = RS.RenderStepped:Connect(function()
+        if not aimEnabled or not aimTarg or not aimTarg.Character or not aimTarg.Character:FindFirstChild(JR.AimPart) then
+            lastCFrame = nil
+            return
+        end
+
+        local part = aimTarg.Character[JR.AimPart]
+        local pred = part.Position + part.Velocity * JR.Prediction
+        local targetCF = CFrame.new(Cam.CFrame.Position, pred)
+
+        lastCFrame = lastCFrame and lastCFrame:Lerp(targetCF, JR.Smoothness) or targetCF
+        Cam.CFrame = CFrame.new(Cam.CFrame.Position, lastCFrame.Position + lastCFrame.LookVector * 100)
+    end)
+end
+
+-- Tabs (shortened for gist size)
+local aimTab = Win:Tab("Aimlock", true)
+aimTab:Label("JR Cam Lock - Smooth - 3rd Person OK")
+aimTab:Button("JR", setupCamLock)
+aimTab:Textbox("Key", "q", function(v) JR.AimKey = v:lower() end)
+aimTab:Textbox("Pred", "0.165", function(v) JR.Prediction = tonumber(v) or 0.165 end)
+aimTab:Textbox("Smooth", "0.25", function(v) JR.Smoothness = math.clamp(tonumber(v) or 0.25, 0.05, 1) end)
+aimTab:Dropdown("Part", {"Head","HumanoidRootPart","UpperTorso","LowerTorso"}, function(v) JR.AimPart = v end)
+aimTab:Toggle("Team Check", false, function(s) JR.TeamCheck = s end)
+aimTab:Toggle("Visible Only", true, function(s) JR.VisibleCheck = s end)
+
+-- Silent aim tab (using external module)
+local silentTab = Win:Tab("Silent Aim", false)
+local silentModule = loadstring(game:HttpGet("https://raw.githubusercontent.com/Stefanuk12/Aiming/main/module.lua", true))()
+silentTab:Toggle("Enabled", false, function(s) silentModule.Enabled = s end)
+silentTab:Slider("FOV", 30, 300, function(v) silentModule.FOV = v end)
+silentTab:Textbox("Prediction", "0.165", function(v) silentModule.Prediction = tonumber(v) or 0.165 end)
+
+-- Player tab
+local playerTab = Win:Tab("Player", false)
+playerTab:Button("Fake Macro (V)", function() -- wallet macro code here if you want end)
+playerTab:Button("FLY (X)", function() loadstring(game:HttpGet("https://raw.githubusercontent.com/lilmond/roblox_fly_script/main/latest.lua"))() end)
+playerTab:Slider("Camera FOV", 70, 120, function(v) workspace.CurrentCamera.FieldOfView = v end)
+
+print("JR Lock loaded from GitHub")
